@@ -22,11 +22,12 @@ jobs:
       run:
         working-directory: digital-twin-sim
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 0
+      - name: Checkout repository (SHA-256 compatible)
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git clone --depth 1 --branch main "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" .
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
