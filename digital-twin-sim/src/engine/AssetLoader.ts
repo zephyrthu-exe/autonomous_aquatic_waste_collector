@@ -326,16 +326,19 @@ export async function preloadAllAssets(
     }
   };
 
+  const base = import.meta.env.BASE_URL;
+  const assetUrl = (rel: string) => `${base}${rel.replace(/^\/+/, '')}`;
+
   // 1. HDRI (Lakeside Dawn 2k -> 1k fallback)
   onProgress(3, 'Loading Lakeside Dawn HDRI...');
   let envTexture: THREE.Texture | null = null;
   try {
-    envTexture = await hdrLoader.loadAsync('/textures/lakeside_dawn_2k.hdr');
+    envTexture = await hdrLoader.loadAsync(assetUrl('textures/lakeside_dawn_2k.hdr'));
   } catch {
     try {
-      envTexture = await hdrLoader.loadAsync('/textures/lakeside_dawn_1k.hdr');
+      envTexture = await hdrLoader.loadAsync(assetUrl('textures/lakeside_dawn_1k.hdr'));
     } catch {
-      const msg = 'HDRI missing (/textures/lakeside_dawn_2k.hdr) — using procedural sky gradient fallback.';
+      const msg = 'HDRI missing (textures/lakeside_dawn_2k.hdr) — using procedural sky gradient fallback.';
       console.warn('[AssetLoader]', msg);
       warnings.push(msg);
     }
@@ -345,7 +348,7 @@ export async function preloadAllAssets(
   // 2. Water normal map (fallback to seamless procedural canvas normal map)
   let waterNormals: THREE.Texture;
   try {
-    const tex = await texLoader.loadAsync('/textures/waternormals.jpg');
+    const tex = await texLoader.loadAsync(assetUrl('textures/waternormals.jpg'));
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     waterNormals = tex;
@@ -356,12 +359,12 @@ export async function preloadAllAssets(
   tick('Water surface normals');
 
   // 3. Boat
-  const boatLoaded = await tryLoadGLB('/models/boat.glb');
+  const boatLoaded = await tryLoadGLB(assetUrl('models/boat.glb'));
   let boat: THREE.Group;
   if (boatLoaded) {
     boat = boatLoaded;
   } else {
-    const msg = 'Missing /models/boat.glb — using procedural catamaran fallback.';
+    const msg = 'Missing models/boat.glb — using procedural catamaran fallback.';
     console.warn('[AssetLoader]', msg);
     warnings.push(msg);
     boat = createFallbackBoat();
@@ -369,12 +372,12 @@ export async function preloadAllAssets(
   tick('PVC Catamaran (boat.glb)');
 
   // 4. Shore bank
-  const shoreLoaded = await tryLoadGLB('/models/shore_bank.glb');
+  const shoreLoaded = await tryLoadGLB(assetUrl('models/shore_bank.glb'));
   let shoreBank: THREE.Group;
   if (shoreLoaded) {
     shoreBank = shoreLoaded;
   } else {
-    const msg = 'Missing /models/shore_bank.glb — using procedural canal bank fallback.';
+    const msg = 'Missing models/shore_bank.glb — using procedural canal bank fallback.';
     console.warn('[AssetLoader]', msg);
     warnings.push(msg);
     shoreBank = createFallbackShoreBank();
@@ -382,12 +385,12 @@ export async function preloadAllAssets(
   tick('Canal shoreline (shore_bank.glb)');
 
   // 5. Home marker
-  const homeLoaded = await tryLoadGLB('/models/home_marker.glb');
+  const homeLoaded = await tryLoadGLB(assetUrl('models/home_marker.glb'));
   let homeMarker: THREE.Group;
   if (homeLoaded) {
     homeMarker = homeLoaded;
   } else {
-    const msg = 'Missing /models/home_marker.glb — using procedural buoy fallback.';
+    const msg = 'Missing models/home_marker.glb — using procedural buoy fallback.';
     console.warn('[AssetLoader]', msg);
     warnings.push(msg);
     homeMarker = createFallbackHomeMarker();
@@ -396,8 +399,8 @@ export async function preloadAllAssets(
 
   // 6. Optional environmental props (branch + piling)
   const [branchProp, pilingProp] = await Promise.all([
-    tryLoadGLB('/models/branch.glb'),
-    tryLoadGLB('/models/obstacle_piling.glb'),
+    tryLoadGLB(assetUrl('models/branch.glb')),
+    tryLoadGLB(assetUrl('models/obstacle_piling.glb')),
   ]);
   tick('Canal props');
 
@@ -406,13 +409,13 @@ export async function preloadAllAssets(
   await Promise.all(
     TRASH_CATALOG.map(async (item) => {
       const loaded = await tryLoadGLB(
-        `/models/${item.modelFile}`,
-        item.fallbackFile ? `/models/${item.fallbackFile}` : undefined
+        assetUrl(`models/${item.modelFile}`),
+        item.fallbackFile ? assetUrl(`models/${item.fallbackFile}`) : undefined
       );
       if (loaded) {
         trashModels[item.type] = loaded;
       } else {
-        const msg = `Missing /models/${item.modelFile} — using procedural fallback.`;
+        const msg = `Missing models/${item.modelFile} — using procedural fallback.`;
         console.warn('[AssetLoader]', msg);
         warnings.push(msg);
         trashModels[item.type] = createFallbackTrash(item.type);
