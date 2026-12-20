@@ -1,0 +1,28 @@
+﻿# Python generated files
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+venv/
+.venv/
+backend/venv/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Local uploaded data
+backend/storage/
+
+# Logs
+*.log
+
+# IDE settings
+.vscode/
+.idea/
