@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Catamaran Backend — Step 3 Debug Viewer</title>
+  <style>
+    :root {
+      --bg: #0b1117;
+      --panel: #131c26;
+      --border: #223041;
+      --text: #e6eef6;
+      --muted: #8ea1b5;
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --danger: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 16px;
+    }
+    .title-group h1 {
+      font-size: 16px;
+      margin: 0 0 2px;
+      font-weight: 600;
+    }
+    .subtitle {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .badges, .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .pill {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #0e1620;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .pill.live { color: var(--ok); border-color: rgba(52, 211, 153, 0.4); }
+    .pill.warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.4); }
+    .pill.err { color: var(--danger); border-color: rgba(248, 113, 113, 0.4); }
+    button {
+      font-size: 12px;
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #1a2736;
+      color: var(--text);
+      cursor: pointer;
+    }
+    button:hover { background: #223447; }
+    button.active {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 960px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .card h2 {
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin: 0 0 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .steer-metrics {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .metric {
+      background: #0e1620;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .metric .label { font-size: 11px; color: var(--muted); }
+    .metric .value { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .pwm-row {
+      margin-bottom: 12px;
+    }
+    .pwm-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      margin-bottom: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    .bar-track {
+      position: relative;
+      height: 14px;
+      background: #0b1117;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-center {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: #43576e;
+    }
+    .bar-fill {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: var(--accent);
+      transition: left 80ms linear, width 80ms linear, background 80ms linear;
+    }
+    .steer-arrow {
+      margin-top: 10px;
+      padding: 10px;
+      background: #0e1620;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      text-align: center;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .frame-wrap {
+      margin-top: 14px;
+      background: #0b1117;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      display: none;
+    }
+    .frame-wrap.visible { display: block; }
+    .frame-wrap canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .tracks-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 12px;
+    }
+    .track-card {
+      background: #0e1620;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .track-card.target {
+      border-color: var(--warn);
+      box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.35);
+    }
+    .track-img {
+      width: 100%;
+      height: 130px;
+      object-fit: contain;
+      background: #080d12;
+      display: block;
+    }
+    .track-body {
+      padding: 8px 10px;
+      font-size: 12px;
+      line-height: 1.5;
+      font-variant-numeric: tabular-nums;
+    }
+    .track-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+    .target-tag {
+      font-size: 10px;
+      background: rgba(251, 191, 36, 0.18);
+      color: var(--warn);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+    .log-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 290px;
+      overflow-y: auto;
+    }
+    .log-item {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      background: #0e1620;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .log-item img {
+      width: 64px;
+      height: 48px;
+      object-fit: cover;
+      border-radius: 4px;
+      background: #080d12;
+      flex-shrink: 0;
+    }
+    .empty {
+      color: var(--muted);
+      font-size: 12px;
+      padding: 12px 0;
+    }
+    .error-banner {
+      display: none;
+      margin-bottom: 14px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      background: rgba(248, 113, 113, 0.12);
+      color: #fecaca;
+      font-size: 13px;
+    }
+    .error-banner.visible { display: block; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-group">
+      <h1>Autonomous Trash Catamaran — Step 3 Debug Viewer</h1>
+      <div class="subtitle">Live WebSocket inspector for differential PWM steering &amp; 3-frame confirmed crops</div>
+    </div>
+    <div class="badges">
+      <span id="connPill" class="pill warn">connecting…</span>
+      <span id="modePill" class="pill">mode: —</span>
+      <span id="latencyPill" class="pill">Cam — | YOLO — | Total — | FPS —</span>
+    </div>
+    <div class="controls">
+      <button id="toggleFrameBtn">Show Full Frame</button>
+      <button id="toggleDetectBtn" class="active">Detect: ON</button>
+      <button id="resetBtn">Reset Debounce</button>
+    </div>
+  </header>
+
+  <div id="errBanner" class="error-banner"></div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>
+        <span>Differential Steering (PWM)</span>
+        <span id="steerStatePill" class="pill">idle</span>
+      </h2>
+      <div class="steer-metrics">
+        <div class="metric">
+          <div class="label">Target Track</div>
+          <div id="targetVal" class="value">—</div>
+        </div>
+        <div class="metric">
+          <div class="label">Frame Seq / Raw</div>
+          <div id="seqVal" class="value">—</div>
+        </div>
+        <div class="metric">
+          <div class="label">Throttle</div>
+          <div id="throttleVal" class="value">0.000</div>
+        </div>
+        <div class="metric">
+          <div class="label">Turn (+left / -right)</div>
+          <div id="turnVal" class="value">0.000</div>
+        </div>
+      </div>
+
+      <div class="pwm-row">
+        <div class="pwm-head">
+          <span>Left Paddle PWM</span>
+          <span id="pwmLeftText">0.000 (u8: 0)</span>
+        </div>
+        <div class="bar-track">
+          <div class="bar-center"></div>
+          <div id="pwmLeftBar" class="bar-fill"></div>
+        </div>
+      </div>
+
+      <div class="pwm-row">
+        <div class="pwm-head">
+          <span>Right Paddle PWM</span>
+          <span id="pwmRightText">0.000 (u8: 0)</span>
+        </div>
+        <div class="bar-track">
+          <div class="bar-center"></div>
+          <div id="pwmRightBar" class="bar-fill"></div>
+        </div>
+      </div>
+
+      <div id="steerArrow" class="steer-arrow">SEARCHING — paddles idle</div>
+
+      <div id="frameWrap" class="frame-wrap">
+        <canvas id="frameCanvas" width="640" height="480"></canvas>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 16px;">
+      <div class="card">
+        <h2>
+          <span>Active Confirmed Tracks (streak &ge; debounce)</span>
+          <span id="confirmedCount" class="pill">0 confirmed</span>
+        </h2>
+        <div id="tracksGrid" class="tracks-grid">
+          <div class="empty">Waiting for 3-frame confirmed trash detections…</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>3-Frame Confirmation Log (just_confirmed crops)</span>
+          <span id="logCount" class="pill">0 events</span>
+        </h2>
+        <div id="logList" class="log-list">
+          <div class="empty">Each newly confirmed object's cropped JPEG will appear here with the steering command computed on that frame.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const els = {
+      connPill: document.getElementById("connPill"),
+      modePill: document.getElementById("modePill"),
+      latencyPill: document.getElementById("latencyPill"),
+      errBanner: document.getElementById("errBanner"),
+      steerStatePill: document.getElementById("steerStatePill"),
+      targetVal: document.getElementById("targetVal"),
+      seqVal: document.getElementById("seqVal"),
+      throttleVal: document.getElementById("throttleVal"),
+      turnVal: document.getElementById("turnVal"),
+      pwmLeftText: document.getElementById("pwmLeftText"),
+      pwmRightText: document.getElementById("pwmRightText"),
+      pwmLeftBar: document.getElementById("pwmLeftBar"),
+      pwmRightBar: document.getElementById("pwmRightBar"),
+      steerArrow: document.getElementById("steerArrow"),
+      confirmedCount: document.getElementById("confirmedCount"),
+      tracksGrid: document.getElementById("tracksGrid"),
+      logCount: document.getElementById("logCount"),
+      logList: document.getElementById("logList"),
+      toggleFrameBtn: document.getElementById("toggleFrameBtn"),
+      toggleDetectBtn: document.getElementById("toggleDetectBtn"),
+      resetBtn: document.getElementById("resetBtn"),
+      frameWrap: document.getElementById("frameWrap"),
+      frameCanvas: document.getElementById("frameCanvas"),
+    };
+
+    const ctx = els.frameCanvas.getContext("2d");
+    let ws = null;
+    let showFrame = false;
+    let detectEnabled = true;
+    let logEvents = 0;
+
+    function setBar(el, val) {
+      const clamped = Math.max(-1, Math.min(1, val || 0));
+      const pct = Math.abs(clamped) * 50;
+      if (clamped >= 0) {
+        el.style.left = "50%";
+        el.style.width = `${pct}%`;
+        el.style.background = "var(--ok)";
+      } else {
+        el.style.left = `${50 - pct}%`;
+        el.style.width = `${pct}%`;
+        el.style.background = "var(--danger)";
+      }
+    }
+
+    function send(msg) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(msg));
+      }
+    }
+
+    els.toggleFrameBtn.addEventListener("click", () => {
+      showFrame = !showFrame;
+      els.toggleFrameBtn.classList.toggle("active", showFrame);
+      els.toggleFrameBtn.textContent = showFrame ? "Hide Full Frame" : "Show Full Frame";
+      els.frameWrap.classList.toggle("visible", showFrame);
+      send({ type: "set_config", include_frame_b64: showFrame });
+    });
+
+    els.toggleDetectBtn.addEventListener("click", () => {
+      detectEnabled = !detectEnabled;
+      els.toggleDetectBtn.classList.toggle("active", detectEnabled);
+      els.toggleDetectBtn.textContent = detectEnabled ? "Detect: ON" : "Detect: OFF";
+      send({ type: "set_detect_enabled", enabled: detectEnabled });
+    });
+
+    els.resetBtn.addEventListener("click", () => {
+      send({ type: "reset_debounce" });
+    });
+
+    function drawFullFrame(msg) {
+      if (!showFrame || !msg.frame_b64) return;
+      const img = new Image();
+      img.onload = () => {
+        els.frameCanvas.width = img.width;
+        els.frameCanvas.height = img.height;
+        ctx.drawImage(img, 0, 0);
+
+        const targetId = msg.steering?.target_track_id;
+        // Raw detections in subtle cyan
+        for (const r of msg.raw_detections || []) {
+          const [x1, y1, x2, y2] = r.bbox;
+          ctx.strokeStyle = "rgba(56, 189, 248, 0.7)";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+        }
+        // Confirmed tracks in amber/green
+        for (const t of msg.confirmed_tracks || []) {
+          const [x1, y1, x2, y2] = t.bbox_px;
+          const isTarget = t.track_id === targetId;
+          ctx.strokeStyle = isTarget ? "#fbbf24" : "#34d399";
+          ctx.lineWidth = isTarget ? 3 : 2;
+          ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+          const label = `${t.track_id} ${t.confidence.toFixed(2)}${isTarget ? " [TARGET]" : ""}`;
+          ctx.fillStyle = isTarget ? "#fbbf24" : "#34d399";
+          ctx.fillRect(x1, Math.max(0, y1 - 18), ctx.measureText(label).width + 10, 18);
+          ctx.fillStyle = "#0b1117";
+          ctx.font = "12px sans-serif";
+          ctx.fillText(label, x1 + 5, Math.max(13, y1 - 5));
+        }
+      };
+      img.src = msg.frame_b64;
+    }
+
+    function renderTracks(msg) {
+      const tracks = msg.confirmed_tracks || [];
+      const targetId = msg.steering?.target_track_id;
+      els.confirmedCount.textContent = `${tracks.length} confirmed`;
+
+      if (!tracks.length) {
+        els.tracksGrid.innerHTML = '<div class="empty">No confirmed tracks yet (waiting for debounce threshold)…</div>';
+        return;
+      }
+
+      els.tracksGrid.innerHTML = "";
+      for (const t of tracks) {
+        const isTarget = t.track_id === targetId;
+        const card = document.createElement("div");
+        card.className = "track-card" + (isTarget ? " target" : "");
+
+        const img = document.createElement("img");
+        img.className = "track-img";
+        img.alt = t.track_id;
+        if (t.crop_b64) img.src = t.crop_b64;
+
+        const body = document.createElement("div");
+        body.className = "track-body";
+        const wp = t.water_pos || { x: 0, y: 0, z: 0 };
+        body.innerHTML = `
+          <div class="track-title">
+            <span>${t.track_id} (${(t.confidence * 100).toFixed(1)}%)</span>
+            ${isTarget ? '<span class="target-tag">TARGET</span>' : ""}
+          </div>
+          <div>streak: ${t.streak} | misses: ${t.misses} | vlm: ${t.vlm_decision}</div>
+          <div>water (X,0,Z): (${wp.x.toFixed(2)}, 0, ${wp.z.toFixed(2)})</div>
+          <div>dist: ${t.distance_m.toFixed(2)} m | bbox: [${t.bbox_px.join(", ")}]</div>
+        `;
+
+        card.appendChild(img);
+        card.appendChild(body);
+        els.tracksGrid.appendChild(card);
+
+        if (t.just_confirmed) {
+          appendLog(msg, t);
+        }
+      }
+    }
+
+    function appendLog(msg, t) {
+      if (logEvents === 0) els.logList.innerHTML = "";
+      logEvents += 1;
+      els.logCount.textContent = `${logEvents} events`;
+      const s = msg.steering || {};
+      const item = document.createElement("div");
+      item.className = "log-item";
+      const wp = t.water_pos || { x: 0, y: 0, z: 0 };
+      item.innerHTML = `
+        <img src="${t.crop_b64 || ""}" alt="${t.track_id}" />
+        <div>
+          <div><strong>${t.track_id}</strong> confirmed at seq #${msg.seq} (streak=${t.streak}, conf=${t.confidence.toFixed(2)})</div>
+          <div>pos=(${wp.x.toFixed(2)}, 0, ${wp.z.toFixed(2)}) dist=${t.distance_m.toFixed(2)} m</div>
+          <div>steer: L=${(s.pwm_left ?? 0).toFixed(3)} R=${(s.pwm_right ?? 0).toFixed(3)} turn=${(s.turn ?? 0).toFixed(3)} (${s.state || "—"})</div>
+        </div>
+      `;
+      els.logList.prepend(item);
+      while (els.logList.children.length > 25) {
+        els.logList.removeChild(els.logList.lastChild);
+      }
+    }
+
+    function renderFrame(msg) {
+      const lat = msg.latency_ms || {};
+      els.modePill.textContent = `mode: ${msg.mode || "—"}`;
+      els.latencyPill.textContent = `Cam ${(lat.cam ?? 0).toFixed(1)} ms | YOLO ${(lat.yolo ?? 0).toFixed(1)} ms | Total ${(lat.total ?? 0).toFixed(1)} ms | FPS ${(lat.fps ?? 0).toFixed(1)}`;
+
+      if (msg.camera_error) {
+        els.errBanner.textContent = `Camera error: ${msg.camera_error}`;
+        els.errBanner.classList.add("visible");
+      } else {
+        els.errBanner.classList.remove("visible");
+      }
+
+      const s = msg.steering || {};
+      els.steerStatePill.textContent = s.state || "—";
+      els.steerStatePill.className = "pill " + (s.state === "tracking" ? "live" : s.state === "disabled" ? "err" : "warn");
+      els.targetVal.textContent = s.target_track_id || "—";
+      els.seqVal.textContent = `#${msg.seq} (${msg.raw_count} raw)`;
+      els.throttleVal.textContent = (s.throttle ?? 0).toFixed(3);
+      els.turnVal.textContent = (s.turn ?? 0).toFixed(3);
+      els.pwmLeftText.textContent = `${(s.pwm_left ?? 0).toFixed(3)} (u8: ${s.pwm_left_u8 ?? 0})`;
+      els.pwmRightText.textContent = `${(s.pwm_right ?? 0).toFixed(3)} (u8: ${s.pwm_right_u8 ?? 0})`;
+      setBar(els.pwmLeftBar, s.pwm_left);
+      setBar(els.pwmRightBar, s.pwm_right);
+
+      if (s.state === "tracking") {
+        if ((s.turn ?? 0) > 0.05) els.steerArrow.textContent = "◄ STEERING LEFT (PORT)";
+        else if ((s.turn ?? 0) < -0.05) els.steerArrow.textContent = "STEERING RIGHT (STARBOARD) ►";
+        else els.steerArrow.textContent = "▲ STRAIGHT AHEAD";
+      } else if (s.state === "disabled") {
+        els.steerArrow.textContent = "DETECTION PAUSED";
+      } else {
+        els.steerArrow.textContent = "SEARCHING — paddles idle";
+      }
+
+      renderTracks(msg);
+      drawFullFrame(msg);
+    }
+
+    function connect() {
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      ws = new WebSocket(`${proto}://${location.host}/ws`);
+      ws.onopen = () => {
+        els.connPill.textContent = "connected";
+        els.connPill.className = "pill live";
+        if (showFrame) send({ type: "set_config", include_frame_b64: true });
+      };
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === "hello") {
+            detectEnabled = Boolean(msg.detect_enabled);
+            els.toggleDetectBtn.classList.toggle("active", detectEnabled);
+            els.toggleDetectBtn.textContent = detectEnabled ? "Detect: ON" : "Detect: OFF";
+            els.modePill.textContent = `mode: ${msg.mode}`;
+          } else if (msg.type === "detection_frame") {
+            renderFrame(msg);
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      };
+      ws.onclose = () => {
+        els.connPill.textContent = "reconnecting…";
+        els.connPill.className = "pill warn";
+        setTimeout(connect, 1000);
+      };
+      ws.onerror = () => ws.close();
+    }
+
+    connect();
+  </script>
+</body>
+</html>
