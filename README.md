@@ -51,60 +51,62 @@ To connect a phone IP camera, cloud `clef-2` VLM, Telegram alerts, or physical E
 
 ```mermaid
 flowchart LR
-    subgraph L1["1. Input & Hardware Layer"]
-        MOCK["Offline --mock Generator\n(640x480 synthetic frames)"]
-        PHONE["Android IP Webcam\n(/shot.jpg + /sensors.json)"]
-        ESP_CAM["ESP32-CAM\n(/capture JPEG)"]
-        ESP_MCU["ESP32 MCU\n(TDS v1.0, DS18B20, GPS,\nCompass, Paddles, Rake)"]
+    subgraph L1["1. Input and Hardware Layer"]
+        MOCK["Offline mock Generator<br/>640x480 synthetic frames"]
+        PHONE["Android IP Webcam<br/>/shot.jpg and /sensors.json"]
+        ESP_CAM["ESP32-CAM<br/>/capture JPEG"]
+        ESP_MCU["ESP32 MCU<br/>TDS v1.0, DS18B20, GPS<br/>Compass, Paddles, Rake"]
     end
 
-    subgraph L2["2. Perception & Cloud Decision Layer"]
-        FBUF["Single-Slot RAM FrameBuffer\n(zero continuous disk writes)"]
-        YOLO["ONNX Runtime YOLO\n(trash_detection.onnx, 640x640)\n3-frame DebounceFilter"]
-        VLM["Optional Async clef-2 VLM\n(Ollama Cloud /v1/systemone)\nis_real_trash, fits_basket,\n8 categories, surface condition"]
+    subgraph L2["2. Perception and Cloud Decision Layer"]
+        FBUF["Single-Slot RAM FrameBuffer<br/>Zero continuous disk writes"]
+        YOLO["ONNX Runtime YOLO<br/>trash_detection.onnx 640x640<br/>3-frame DebounceFilter"]
+        VLM["Optional Async clef-2 VLM<br/>Ollama Cloud /v1/systemone<br/>is_real_trash, fits_basket<br/>8 categories, surface condition"]
     end
 
-    subgraph L3["3. Decoupled Autonomy & Control Layer"]
-        LOCK["Target Projection & Lock\n(2D -> 3D world_x, world_z)\n±9.9m x ±4.15m geofence"]
-        FSM["AutonomyFSM & 20 Hz PD Loop\n(50ms, Kp=1.15, Kd=0.35,\n5° deadband, 60°/45° pivot,\n2.8/s slew, rake 0°/45°, 6-slot RTH)"]
+    subgraph L3["3. Decoupled Autonomy and Control Layer"]
+        LOCK["Target Projection and Lock<br/>2D to 3D world_x, world_z<br/>9.9m x 4.15m geofence"]
+        FSM["AutonomyFSM and 20 Hz PD Loop<br/>50ms, Kp=1.15, Kd=0.35, 5 deg deadband<br/>60/45 deg pivot, 2.8/s slew<br/>Rake 0/45 deg, 6-slot RTH"]
     end
 
-    subgraph L4["4. Persistence, Water Quality & IoT API"]
-        API["FastAPI REST API\n(/api/v1/telemetry, /images,\n/commands, x-device-token)"]
-        WQ["Water Quality Engine\n(TDS + DS18B20 + VLM surface\n+ trash count -> Grade A-F)"]
-        DB["SQLite WAL (aquatic_waste.db)\nvia asyncio.to_thread (run_db)\n+ Event-only JPEGs"]
-        TG["Async Telegram Bot Hook\n(batch photo + Burmese report)"]
+    subgraph L4["4. Persistence, Water Quality and IoT API"]
+        API["FastAPI REST API<br/>/api/v1/telemetry, /images<br/>/commands, x-device-token"]
+        WQ["Water Quality Engine<br/>TDS, DS18B20, VLM surface<br/>Trash count to Grade A-F"]
+        DB["SQLite WAL aquatic_waste.db<br/>asyncio.to_thread run_db<br/>Event-only JPEGs"]
+        TG["Async Telegram Bot Hook<br/>Batch photo and Burmese report"]
     end
 
-    subgraph L5["5. 3D Digital Twin & Telemetry HUD"]
-        WS["WebSocket Hub (/ws)\n(detection_frame & steering_update)"]
-        UDP["Optional Non-Blocking UDP\n(ESP32_UDP_HOST:4210)"]
-        SIM["React + TypeScript + Three.js\n(SimWorld, BoatController,\nWebSocketAdapter, .glb PBR)"]
+    subgraph L5["5. 3D Digital Twin and Telemetry HUD"]
+        WS["WebSocket Hub /ws<br/>detection_frame and steering_update"]
+        UDP["Optional Non-Blocking UDP<br/>ESP32_UDP_HOST:4210"]
+        SIM["React, TypeScript, Three.js<br/>SimWorld, BoatController<br/>WebSocketAdapter, glb PBR"]
     end
 
     MOCK --> FBUF
-    PHONE -->|HTTP Pull| FBUF
-    ESP_CAM -->|HTTP Pull| FBUF
+    PHONE -->|"HTTP Pull"| FBUF
+    ESP_CAM -->|"HTTP Pull"| FBUF
     PHONE -.->|"/sensors.json"| LOCK
     FBUF --> YOLO
-    YOLO -->|Confirmed Track| VLM
-    YOLO -->|2D BBox| LOCK
-    VLM -.->|"vlm_decision + category"| LOCK
+    YOLO -->|"Confirmed Track"| VLM
+    YOLO -->|"2D BBox"| LOCK
+    VLM -.->|"vlm_decision, category"| LOCK
     VLM -.->|"water_surface_condition"| WQ
     LOCK --> FSM
     FSM --> WS
-    FSM -.->|PWM JSON| UDP
+    FSM -.->|"PWM JSON"| UDP
     UDP -.-> ESP_MCU
 
     ESP_MCU -->|"POST /api/v1/telemetry"| API
     ESP_MCU -->|"POST /api/v1/images"| API
-    API <-->|"15s Lease / Ack"| ESP_MCU
+    API -->|"Mission Orders 15s Lease"| ESP_MCU
+    ESP_MCU -->|"Heartbeat and Ack"| API
     API --> WQ
     WQ --> DB
     API --> DB
     YOLO -.->|"Event Snapshot"| DB
     WQ --> TG
-    WS <--> SIM
+    WS -->|"Frames and Steering"| SIM
+    SIM -->|"Pose and Control"| WS
 ```
 
 ### Architecture Layer Breakdown
